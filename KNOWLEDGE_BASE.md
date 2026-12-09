@@ -1,4 +1,4 @@
-# Handover Knowledge Base — cds-feature-notifications
+# Knowledge Base — cds-feature-notifications
 
 ## Table of Contents
 
@@ -105,7 +105,7 @@ ANS exposes three separate OData v2 services, all reachable through the same `SA
 | `NotificationTypeProviderService` | `NotificationType.svc` | `/v2` | Managing notification types |
 | `NotificationTemplateProviderService` | `NotificationTemplate.svc` | `/odatav2` | Managing standalone templates |
 
-> ⚠️ **Check before modifying:** The actual ANS API endpoints may have changed — the suffixes above reflect the code at handover time but should be verified against the ANS Notification Provider API reference. If the API paths change, update `NotificationServiceConfiguration.environment()` (`setSuffix` calls) and re-verify all three services.
+> ⚠️ **Check before modifying:** The actual ANS API endpoints may have changed — the suffixes above reflect the code at the time of writing but should be verified against the ANS Notification Provider API reference. If the API paths change, update `NotificationServiceConfiguration.environment()` (`setSuffix` calls) and re-verify all three services.
 
 All three are registered programmatically in `NotificationServiceConfiguration.environment()` via `CdsProperties.Remote`. This is why the consuming app's `pom.xml` must exclude these service models from code generation — otherwise the CDS Maven plugin would generate Java stubs for them, conflicting with the plugin's own generated classes.
 
@@ -807,6 +807,13 @@ Enabled via `cds.notifications.storeNotifications: true`.
 | `sap.cds.notifications.NotificationTargetParameters` | `(notification, paramKey)` | Key-annotated field values |
 
 All three entities carry `@PersonalData` annotations, making them compatible with `cds-feature-data-privacy` for GDPR erasure requests (the `recipient` field is the data subject ID). Specifically: `Notifications` has entity-level `@PersonalData.EntitySemantics: 'Other'` (marks the entity as a personal data container) plus field-level `DataSubjectID` on `recipient`. `NotificationProperties` and `NotificationTargetParameters` have only field-level `@PersonalData.FieldSemantics: 'IsPotentiallyPersonal'` on their value fields — no entity-level annotation.
+
+**Security — never expose these entities unrestricted.** The plugin only accesses the tables internally via `PersistenceService` on the db entities; it does not need any service projection. `sample-app/srv/notifications.cds` exposes `Notifications` as a *demo* (`StoredNotifications`), and that projection must stay `@readonly` + `@restrict: [{ grant: 'READ', to: 'admin' }]`. Reasons:
+- Read access leaks all recipients and property values (PII).
+- Write/delete access allows forging or erasing history, which directly manipulates `CooldownChecker` (forged rows suppress alerts; deleted rows cause duplicate notifications).
+- According to the CAP Java 4.9 → 5.0 migration guide, the default `cds.security.authentication.mode` changed from `model-strict` to `model-relaxed`: anything without `@requires`/`@restrict` is **public**, including anonymous access. The sample uses `cds-services` 5.0.0 and sets no mode override; a local run confirmed that an unannotated service (`CatalogService`) is reachable anonymously.
+- Restrict per entity, **not** with `@requires` on `NotificationService`: events of that service (e.g. `BookOrdered`) are emitted in the context of normal users (see `CatalogServiceHandler`), who would otherwise fail with 403.
+- The composition children (`properties`, `targetParameters`) are auto-exposed by the compiler. They are only reachable via navigation from `StoredNotifications`, and authorization is delegated to it ([CAP authorization docs](https://cap.cloud.sap/docs/guides/security/authorization#autoexposed-restrictions)), so no separate projections are needed.
 
 **Cooldown** is layered on top: before sending, `CooldownChecker` queries `sap.cds.notifications.Notifications` and filters out any recipient who received the same notification type with the same target parameters within the cooldown window. Without `storeNotifications: true`, cooldown has no history to query and is silently ignored.
 
