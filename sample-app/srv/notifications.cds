@@ -6,6 +6,31 @@ namespace sap.capire.bookshop.notifications;
 @odata
 service NotificationService {
 
+  /**
+   * Read-only view on the notification history (requires `storeNotifications: true`).
+   *
+   * SECURITY: The underlying tables contain personal data (recipient, property values)
+   * and drive the cooldown check. Never expose them unrestricted or writable — anyone
+   * who can write could forge history (suppressing alerts via cooldown) or delete it
+   * (causing duplicate notifications), and anyone who can read could list all recipients.
+   *
+   * - `@readonly` rejects CREATE/UPDATE/DELETE (the plugin itself writes via the
+   *   persistence service on the db entities and does not need this projection).
+   * - `@restrict` limits READ to the `admin` role.
+   *
+   * The restriction is deliberately set per entity and NOT as `@requires` on the service:
+   * the events below are emitted in the context of ordinary users (e.g. BookOrdered is
+   * emitted for the buyer in CatalogServiceHandler), who must not need the `admin` role.
+   *
+   * The composition children (`properties`, `targetParameters`) are auto-exposed by the
+   * compiler; they are only reachable via navigation and are authorized through this entity.
+   *
+   * Note: with `cds.security.authentication.mode: model-relaxed` (the default as of
+   * CAP Java 5 according to the migration guide), anything without @requires/@restrict
+   * is publicly reachable.
+   */
+  @readonly
+  @restrict: [{ grant: 'READ', to: 'admin' }]
   entity StoredNotifications as projection on my.Notifications;
 
   /**
