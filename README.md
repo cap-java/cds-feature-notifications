@@ -712,6 +712,14 @@ In production mode, the `ID` stored is the one returned by ANS. In local mode, a
 
 > **Note:** The stored notification entities include `@PersonalData` annotations. This allows the `cap-js/data-privacy` and `cds-feature-data-privacy` modules to automatically handle personal data erasure requests. When a user requests deletion of their data, all notification records for that recipient are removed.
 
+> **Security:** These entities contain personal data and drive the [cooldown mechanism](#cooldown-mechanism). The plugin writes to them internally and does **not** expose them through any service. If you expose them yourself (for example for an admin UI), always use a read-only projection restricted to a dedicated role, never an unrestricted or writable one. Anyone with write access could forge history (suppressing notifications via cooldown) or delete it (causing duplicate notifications), and anyone with read access can list all recipients. Note that since CAP Java 5 the default `cds.security.authentication.mode` is `model-relaxed`, so an entity without `@requires`/`@restrict` is publicly reachable. See `StoredNotifications` in the [sample app](sample-app/srv/notifications.cds) for a reference:
+>
+> ```cds
+> @readonly
+> @restrict: [{ grant: 'READ', to: 'admin' }]
+> entity StoredNotifications as projection on my.Notifications;
+> ```
+
 ### Cooldown Mechanism
 
 To prevent sending the same notification repeatedly, you can define a minimum number of days between notifications of the same type for the same recipient and target parameters:
