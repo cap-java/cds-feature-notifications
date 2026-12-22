@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 0
 
       - name: SonarQube Scan
-        uses: ./.github/actions/scan-with-sonar
+        uses: $/.github/actions/scan-with-sonar
         with:
           java-version: '21'
           maven-version: ${{ env.MAVEN_VERSION }}
