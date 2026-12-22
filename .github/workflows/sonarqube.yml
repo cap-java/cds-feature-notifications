@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  # TODO: For fork PRs this workflow also runs but fails due to missing secrets.
+  #       Find a solution, pull_request_target with fork PR code is also no option.
   pull_request:
     types: [opened, synchronize, reopened]
 
